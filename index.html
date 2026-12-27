@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tamagotchi Chocobo</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --txt:#f8fafc; --accent:#f59e0b; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--txt); display:flex; justify-content:center; padding:16px; }
+    .app { width:100%; max-width:420px; background:var(--card); border-radius:20px; padding:18px; box-shadow:0 12px 30px rgba(0,0,0,.35); }
+    .stage { position:relative; height:250px; border-radius:16px; background:radial-gradient(circle at 50% 35%, #334155, #0f172a); display:flex; align-items:center; justify-content:center; overflow:hidden; }
+    .pet { width:170px; height:170px; object-fit:cover; border-radius:18px; transform-origin:bottom center; animation:breathe 2.4s ease-in-out infinite; transition:filter .3s; }
+    .pet.happy { animation:hop .65s ease-in-out 2, breathe 2.4s ease-in-out infinite .8s; }
+    .pet.sleep { filter:brightness(.65) saturate(.8); animation:sleepy 3.2s ease-in-out infinite; }
+    .zzz { position:absolute; top:18px; right:24px; font-weight:700; opacity:0; color:#93c5fd; animation:floatZ 2.6s linear infinite; }
+    .sleeping .zzz { opacity:1; }
+    @keyframes breathe { 0%,100%{transform:translateY(0) scaleY(1)} 50%{transform:translateY(-5px) scaleY(1.04)} }
+    @keyframes hop { 0%,100%{transform:translateY(0)} 40%{transform:translateY(-22px) rotate(-3deg)} 70%{transform:translateY(-8px) rotate(3deg)} }
+    @keyframes sleepy { 0%,100%{transform:scaleY(1)} 50%{transform:scaleY(.95) translateY(3px)} }
+    @keyframes floatZ { 0%{transform:translateY(10px);opacity:0} 30%{opacity:1} 100%{transform:translateY(-26px);opacity:0} }
+    .meta { display:flex; justify-content:space-between; font-size:14px; margin:12px 0; color:#cbd5e1; }
+    .bar { height:10px; background:#0f172a; border-radius:999px; overflow:hidden; margin:4px 0 10px; }
+    .fill { height:100%; background:var(--accent); transition:width .25s; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+    button { border:0; border-radius:12px; padding:11px; font-weight:700; cursor:pointer; background:#334155; color:#fff; }
+    button.primary { background:var(--accent); color:#0f172a; }
+    .log { margin-top:12px; font-size:12px; color:#94a3b8; min-height:18px; }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <h2 style="margin:0 0 10px">Choco</h2>
+    <div class="stage" id="stageBox">
+      <img id="petImg" class="pet" alt="Chocobo">
+      <div class="zzz">Zzz 💤</div>
+    </div>
+    <div class="meta">
+      <span id="phaseText">Fase</span>
+      <span id="ageText">0.0 h</span>
+    </div>
+    <div id="bars"></div>
+    <div class="grid">
+      <button class="primary" onclick="act('feed')">Alimentar</button>
+      <button onclick="act('play')">Jugar</button>
+      <button onclick="act('sleep')">Dormir / Despertar</button>
+      <button onclick="advanceHours(24)">+24 h (probar fase)</button>
+    </div>
+    <div class="grid" style="margin-top:8px">
+      <button onclick="advanceHours(1)">+1 h</button>
+      <button onclick="resetPet()">Reiniciar</button>
+    </div>
+    <div class="log" id="log">Listo.</div>
+  </div>
+  <script>
+    const KEY = "chocobo_pwa_v1";
+    const STAGES = [
+      [0, "Huevo / Recién Nacido", "1_egg.jpg"],
+      [24, "Bebé", "2_baby.jpg"],
+      [72, "Juvenil", "3_juvenile.jpg"],
+      [168, "Adulto", "4_adult.jpg"]
+    ];
+    const clamp = v => Math.max(0, Math.min(100, Math.round(v)));
+    const defaultPet = () => ({ age: 1.4, sleeping: false, stats: { hunger: 96, happiness: 97, energy: 97, health: 100 } });
+    let pet = JSON.parse(localStorage.getItem(KEY) || "null") || defaultPet();
+
+    function save(msg) {
+      localStorage.setItem(KEY, JSON.stringify(pet));
+      if (msg) document.getElementById("log").textContent = msg;
+      render();
+    }
+    function getStage(h) {
+      let cur = STAGES[0];
+      for (const s of STAGES) if (h >= s[0]) cur = s;
+      return cur;
+    }
+    function triggerHop() {
+      const el = document.getElementById("petImg");
+      el.classList.remove("happy"); void el.offsetWidth; el.classList.add("happy");
+    }
+    function act(type) {
+      const s = pet.stats;
+      if (type === "feed") { s.hunger = clamp(s.hunger + 25); s.happiness = clamp(s.happiness + 5); triggerHop(); save("Choco ha comido."); }
+      if (type === "play") { s.happiness = clamp(s.happiness + 20); s.energy = clamp(s.energy - 12); triggerHop(); save("Choco ha jugado."); }
+      if (type === "sleep") { pet.sleeping = !pet.sleeping; save(pet.sleeping ? "Choco se ha dormido." : "Choco ha despertado."); }
+    }
+    function advanceHours(h) {
+      const s = pet.stats;
+      pet.age = +(pet.age + h).toFixed(1);
+      s.hunger = clamp(s.hunger - h * 2);
+      s.happiness = clamp(s.happiness - h * 1.5);
+      s.energy = clamp(s.energy + (pet.sleeping ? h * 6 : -h * 2));
+      if (s.hunger === 0 || s.energy === 0) s.health = clamp(s.health - h * 3);
+      save(`Avanzaste ${h} h.`);
+    }
+    function resetPet() { pet = defaultPet(); save("Estado reiniciado."); }
+    function render() {
+      const [, label, img] = getStage(pet.age);
+      const el = document.getElementById("petImg");
+      el.src = img;
+      el.classList.toggle("sleep", pet.sleeping);
+      document.getElementById("stageBox").classList.toggle("sleeping", pet.sleeping);
+      document.getElementById("phaseText").textContent = `${label} · ${pet.sleeping ? "Durmiendo" : "Activo"}`;
+      document.getElementById("ageText").textContent = `${pet.age} h`;
+      const names = { hunger:"Hambre", happiness:"Felicidad", energy:"Energía", health:"Salud" };
+      document.getElementById("bars").innerHTML = Object.entries(pet.stats).map(([k,v]) =>
+        `<div style="font-size:13px">${names[k]}: ${v}%</div><div class="bar"><div class="fill" style="width:${v}%"></div></div>`
+      ).join("");
+    }
+    render();
+  </script>
+</body>
+</html>
